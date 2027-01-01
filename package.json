@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "tsx watch src/server/index.ts",
     "dev:local": "cross-env USE_EMBEDDED_POSTGRES=true tsx watch src/server/index.ts",
-    "build:next": "cross-env NODE_OPTIONS=--max-old-space-size=4096 next build",
+    "build:next": "cross-env NODE_OPTIONS=--max-old-space-size=4096 next build --webpack",
     "build:server": "tsc -p tsconfig.server.json",
     "build": "npm run build:next && npm run build:server",
     "start": "node dist/server/index.js",

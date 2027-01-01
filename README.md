@@ -98,3 +98,18 @@ docker compose up -d --build
 docker compose exec app npm run prisma:seed
 ```
 Set `PUBLIC_BASE_URL=https://your-domain.com` behind a TLS reverse proxy forwarding `X-Forwarded-Proto`, `X-Forwarded-Host`, and WebSocket `Upgrade` headers for `/api/voice/stream` and `/api/voice/browser-demo`.
+
+---
+
+## Deploying to Vercel (Free Serverless + TwiML `<Gather>`/`<Say>`)
+
+Because `src/app/api/[[...route]]/route.ts` bridges Next.js API routes to the backend app, all REST, Auth, Booking, Manual Dialer, and Twilio `<Gather>`/`<Say>` endpoints run natively on Vercel:
+
+1. Create a free PostgreSQL database on [Neon](https://neon.tech) or [Supabase](https://supabase.com) and run migrations + seed once:
+   ```bash
+   DATABASE_URL="postgresql://..." npx prisma migrate deploy
+   DATABASE_URL="postgresql://..." npm run prisma:seed
+   ```
+2. Go to [Vercel New Project](https://vercel.com/new) and import `Harshitdubey-lab/spa_calling_agent`.
+3. Add Environment Variables in Vercel (`DATABASE_URL`, `GEMINI_API_KEY`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`, `TWILIO_VOICE_MODE=gather`, `TWILIO_TRIAL_MODE=true`, `ALLOW_PAID_CALLING=false`, `SESSION_SECRET`, `APP_ENCRYPTION_KEY`, and `PUBLIC_BASE_URL=https://your-app.vercel.app`).
+4. Deploy to get your live `https://your-app.vercel.app` link and set Twilio Console webhooks to `https://your-app.vercel.app/api/voice/incoming` and `https://your-app.vercel.app/api/voice/status`. *(Note: WebSocket Media Streams & Browser Mic WS require the custom Node server / Docker; TwiML `<Gather>` + `<Say>` works directly on Vercel.)*

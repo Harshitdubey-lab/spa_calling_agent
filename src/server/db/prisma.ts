@@ -2,11 +2,7 @@ import path from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { getEnv } from "../config/env";
 import { safeLog } from "../security/redact";
-import {
-  applyPrismaMigrationsToPglite,
-  startEmbeddedPostgres,
-  type EmbeddedPostgresHandle,
-} from "./pglite-server";
+import type { EmbeddedPostgresHandle } from "./pglite-server";
 
 let prismaInstance: PrismaClient | null = null;
 let embeddedHandle: EmbeddedPostgresHandle | null = null;
@@ -30,6 +26,8 @@ export function setPrismaForTesting(client: PrismaClient | null): void {
 export async function initializeDatabase(): Promise<PrismaClient> {
   const env = getEnv();
   if (env.USE_EMBEDDED_POSTGRES && !embeddedHandle) {
+    const { applyPrismaMigrationsToPglite, startEmbeddedPostgres } =
+      await import("./pglite-server");
     const dataDir = path.resolve(process.cwd(), ".pglite-data");
     embeddedHandle = await startEmbeddedPostgres({ dataDir, port: 54329 });
     await applyPrismaMigrationsToPglite(embeddedHandle.db);

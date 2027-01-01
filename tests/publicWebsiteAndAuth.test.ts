@@ -1,5 +1,6 @@
 import express from "express";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { dispatchToExpress } from "../src/server/nextjsBridge";
 import { createApiApp } from "../src/server/app";
 import { createTestDb, type TestDbContext } from "./helpers/testDb";
 
@@ -82,5 +83,15 @@ describe("Public Spa Website APIs & Registration Flow", () => {
     expect(regData.user.role).toBe("OWNER");
     expect(regData.user.spaName).toBe("Lotus Botanical Retreat");
     expect(regData.user.spaId).not.toBe(ctx.spaId);
+  });
+
+  it("bridges Next.js App Router API requests cleanly for Vercel deployment", async () => {
+    const req = new Request("http://localhost:3000/api/public/spa", {
+      method: "GET",
+    });
+    const res = await dispatchToExpress(req);
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.spa.name).toBe("Serenity Wellness & Ayurveda Spa");
   });
 });
