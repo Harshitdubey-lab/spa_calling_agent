@@ -1,0 +1,604 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AdminRole {
+  OWNER
+  MANAGER
+  STAFF
+}
+
+enum BookingStatus {
+  CONFIRMED
+  CANCELLED
+  RESCHEDULED
+  COMPLETED
+  NO_SHOW
+}
+
+enum CalendarSyncStatus {
+  PENDING
+  SYNCED
+  FAILED
+  SKIPPED
+}
+
+enum CallDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum CallStatus {
+  INITIATED
+  IN_PROGRESS
+  COMPLETED
+  TRANSFERRED
+  FAILED
+  NO_ANSWER
+}
+
+enum HandoffStatus {
+  NONE
+  REQUESTED
+  TRANSFERRED
+  STAFF_UNAVAILABLE
+  FAILED
+}
+
+enum DocumentSourceType {
+  CSV
+  TEXT
+  PDF
+  MANUAL
+}
+
+enum PublishStatus {
+  DRAFT
+  REVIEWED
+  PUBLISHED
+}
+
+enum TaskPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum TaskStatus {
+  OPEN
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum IntegrationProvider {
+  TWILIO
+  OPENAI
+  GOOGLE_CALENDAR
+  RESEND
+  WHATSAPP
+}
+
+enum IntegrationStatus {
+  MOCK
+  CONFIGURED
+  CONNECTED
+  ERROR
+}
+
+enum NotificationChannel {
+  EMAIL
+  WHATSAPP
+}
+
+enum DeliveryStatus {
+  PENDING
+  PROCESSING
+  SENT
+  FAILED
+}
+
+enum JobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum OutboundPurpose {
+  REMINDER
+  FOLLOWUP
+  CALLBACK
+  FEEDBACK
+}
+
+enum OutboundStatus {
+  PENDING_APPROVAL
+  APPROVED
+  DIALING
+  COMPLETED
+  CANCELLED
+  SKIPPED_QUIET_HOURS
+  OPTED_OUT
+}
+
+model Spa {
+  id                       String   @id @default(cuid())
+  name                     String
+  slug                     String   @unique
+  address                  String
+  directions               String?
+  parkingInfo              String?
+  phone                    String
+  email                    String
+  ownerEmail               String
+  timezone                 String   @default("Asia/Kolkata")
+  currency                 String   @default("INR")
+  workingHours             Json     // { mon: { open: "09:00", close: "21:00", closed: false }, ... }
+  bookingRules             Json     // { minAdvanceMinutes: 30, maxAdvanceDays: 60, bufferMinutes: 15 }
+  cancellationPolicy       String
+  paymentMethods           Json     // ["Cash", "UPI", "Credit/Debit Card"]
+  escalationPhone          String?
+  preferredGreeting        String
+  agentLanguage            String   @default("hinglish")
+  agentLanguagesSupported  Json     // ["hindi", "english", "hinglish"]
+  agentVoice               String   @default("coral")
+  agentSpeakingStyle       String   @default("Warm, polite, concise, calm wellness receptionist")
+  customSystemPrompt       String?
+  rawAudioRecordingEnabled Boolean  @default(false)
+  dataRetentionDays        Int      @default(90)
+  outboundEnabled          Boolean  @default(false)
+  outboundQuietHoursStart  String   @default("21:00")
+  outboundQuietHoursEnd    String   @default("09:00")
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+
+  adminUsers         AdminUser[]
+  services           Service[]
+  packages           Package[]
+  offers             Offer[]
+  staff              Staff[]
+  rooms              Room[]
+  staffAvailabilities StaffAvailability[]
+  customers          Customer[]
+  bookings           Booking[]
+  calls              Call[]
+  callSummaries      CallSummary[]
+  knowledgeDocuments KnowledgeDocument[]
+  faqs               FAQ[]
+  callbackTasks      CallbackTask[]
+  integrations       Integration[]
+  notifications      Notification[]
+  jobs               JobQueue[]
+  outboundItems      OutboundCampaignItem[]
+  auditLogs          AuditLog[]
+}
+
+model AdminUser {
+  id           String    @id @default(cuid())
+  spaId        String
+  email        String    @unique
+  passwordHash String
+  name         String
+  role         AdminRole @default(STAFF)
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  spa                Spa                 @relation(fields: [spaId], references: [id], onDelete: Cascade)
+  uploadedDocuments  KnowledgeDocument[]
+  assignedCallbacks  CallbackTask[]
+  approvedOutbounds  OutboundCampaignItem[]
+  auditLogs          AuditLog[]
+
+  @@index([spaId])
+}
+
+model Service {
+  id              String   @id @default(cuid())
+  spaId           String
+  name            String
+  category        String
+  description     String
+  durationMinutes Int
+  price           Int      // stored in whole currency unit or minor unit; here INR/USD integer display price
+  currency        String   @default("INR")
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  spa      Spa       @relation(fields: [spaId], references: [id], onDelete: Cascade)
+  bookings Booking[]
+
+  @@unique([spaId, name])
+  @@index([spaId, isActive])
+}
+
+model Package {
+  id              String   @id @default(cuid())
+  spaId           String
+  name            String
+  description     String
+  serviceIds      Json     // string[]
+  durationMinutes Int
+  price           Int
+  currency        String   @default("INR")
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  spa      Spa       @relation(fields: [spaId], references: [id], onDelete: Cascade)
+  bookings Booking[]
+
+  @@index([spaId, isActive])
+}
+
+model Offer {
+  id                   String   @id @default(cuid())
+  spaId                String
+  title                String
+  description          String
+  discountPercent      Int?
+  discountFlat         Int?
+  promoCode            String?
+  validFrom            DateTime
+  validUntil           DateTime
+  applicableServiceIds Json?    // string[] | null (all services)
+  isActive             Boolean  @default(true)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  spa Spa @relation(fields: [spaId], references: [id], onDelete: Cascade)
+
+  @@index([spaId, isActive, validFrom, validUntil])
+}
+
+model Staff {
+  id        String   @id @default(cuid())
+  spaId     String
+  name      String
+  roleTitle String
+  phone     String?
+  skills    Json     // string[] e.g. ["Swedish Massage", "Deep Tissue Massage", "Facial"]
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  spa            Spa                 @relation(fields: [spaId], references: [id], onDelete: Cascade)
+  availabilities StaffAvailability[]
+  bookings       Booking[]
+
+  @@index([spaId, isActive])
+}
+
+model StaffAvailability {
+  id          String  @id @default(cuid())
+  spaId       String
+  staffId     String
+  dayOfWeek   Int     // 0 (Sun) .. 6 (Sat)
+  startTime   String  // "09:00"
+  endTime     String  // "18:00"
+  isAvailable Boolean @default(true)
+
+  spa   Spa   @relation(fields: [spaId], references: [id], onDelete: Cascade)
+  staff Staff @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@unique([staffId, dayOfWeek])
+  @@index([spaId, dayOfWeek])
+}
+
+model Room {
+  id        String   @id @default(cuid())
+  spaId     String
+  name      String
+  roomType  String   // e.g. "Massage Suite", "Facial Room", "Couple Suite"
+  capacity  Int      @default(1)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  spa      Spa       @relation(fields: [spaId], references: [id], onDelete: Cascade)
+  bookings Booking[]
+
+  @@index([spaId, isActive])
+}
+
+model Customer {
+  id                String    @id @default(cuid())
+  spaId             String
+  name              String
+  phone             String
+  email             String?
+  preferredLanguage String?
+  notes             String?
+  outboundConsent   Boolean   @default(false)
+  optedOut          Boolean   @default(false)
+  deletedAt         DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  spa           Spa                    @relation(fields: [spaId], references: [id], onDelete: Cascade)
+  bookings      Booking[]
+  calls         Call[]
+  callbackTasks CallbackTask[]
+  outboundItems OutboundCampaignItem[]
+
+  @@unique([spaId, phone])
+  @@index([spaId, name])
+}
+
+model Booking {
+  id                 String             @id @default(cuid())
+  spaId              String
+  customerId         String
+  serviceId          String?
+  packageId          String?
+  staffId            String
+  roomId             String
+  callId             String?
+  startTime          DateTime
+  endTime            DateTime
+  status             BookingStatus      @default(CONFIRMED)
+  priceQuoted        Int
+  currency           String             @default("INR")
+  idempotencyKey     String             @unique
+  verificationCode   String
+  calendarEventId    String?
+  calendarSyncStatus CalendarSyncStatus @default(PENDING)
+  calendarSyncError  String?
+  notes              String?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  spa           Spa                    @relation(fields: [spaId], references: [id], onDelete: Cascade)
+  customer      Customer               @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  service       Service?               @relation(fields: [serviceId], references: [id])
+  package       Package?               @relation(fields: [packageId], references: [id])
+  staff         Staff                  @relation(fields: [staffId], references: [id])
+  room          Room                   @relation(fields: [roomId], references: [id])
+  call          Call?                  @relation(fields: [callId], references: [id])
+  notifications Notification[]
+  outboundItems OutboundCampaignItem[]
+
+  @@index([spaId, startTime, endTime])
+  @@index([staffId, startTime, endTime, status])
+  @@index([roomId, startTime, endTime, status])
+  @@index([customerId, status])
+}
+
+model Call {
+  id              String        @id @default(cuid())
+  spaId           String
+  callSid         String        @unique
+  streamSid       String?
+  callerPhone     String?
+  customerId      String?
+  direction       CallDirection @default(INBOUND)
+  status          CallStatus    @default(INITIATED)
+  language        String?
+  startedAt       DateTime      @default(now())
+  endedAt         DateTime?
+  durationSeconds Int?
+  transcript      Json?         // Array<{ role: "user"|"assistant"|"tool", text: string, timestamp: string }>
+  events          Json?         // Array<{ type: string, timestamp: string, data?: unknown }>
+  handoffStatus   HandoffStatus @default(NONE)
+  handoffReason   String?
+  consentGiven    Boolean       @default(false)
+  isSimulated     Boolean       @default(false)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  spa           Spa            @relation(fields: [spaId], references: [id], onDelete: Cascade)
+  customer      Customer?      @relation(fields: [customerId], references: [id])
+  bookings      Booking[]
+  summary       CallSummary?
+  callbackTasks CallbackTask[]
+  notifications Notification[]
+
+  @@index([spaId, startedAt])
+  @@index([spaId, status])
+}
+
+model CallSummary {
+  id                String        @id @default(cuid())
+  spaId             String
+  callId            String        @unique
+  callerPhone       String        @default("unknown")
+  customerName      String        @default("unknown")
+  callDate          DateTime
+  durationSeconds   Int           @default(0)
+  language          String        @default("unknown")
+  mainQuery         String        @default("unknown")
+  servicesDiscussed Json          // string[]
+  bookingStatus     String        @default("none")
+  appointmentTime   String        @default("unknown")
+  priceQuoted       String        @default("unknown")
+  complaint         String        @default("none")
+  callbackRequired  Boolean       @default(false)
+  recommendedAction String        @default("none")
+  handoffStatus     HandoffStatus @default(NONE)
+  shortSummary      String
+  structuredData    Json?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  spa  Spa  @relation(fields: [spaId], references: [id], onDelete: Cascade)
+  call Call @relation(fields: [callId], references: [id], onDelete: Cascade)
+
+  @@index([spaId, callDate])
+}
+
+model KnowledgeDocument {
+  id           String             @id @default(cuid())
+  spaId        String
+  title        String
+  sourceType   DocumentSourceType
+  rawContent   String
+  extractedJson Json?             // { services?: ..., faqs?: ..., facts?: string[] }
+  status       PublishStatus      @default(DRAFT)
+  uploadedById String?
+  publishedAt  DateTime?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  spa        Spa        @relation(fields: [spaId], references: [id], onDelete: Cascade)
+  uploadedBy AdminUser? @relation(fields: [uploadedById], references: [id])
+  faqs       FAQ[]
+
+  @@index([spaId, status])
+}
+
+model FAQ {
+  id         String        @id @default(cuid())
+  spaId      String
+  documentId String?
+  question   String
+  answer     String
+  category   String        @default("General")
+  keywords   Json          // string[]
+  language   String        @default("all")
+  status     PublishStatus @default(DRAFT)
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  spa      Spa                @relation(fields: [spaId], references: [id], onDelete: Cascade)
+  document KnowledgeDocument? @relation(fields: [documentId], references: [id], onDelete: SetNull)
+
+  @@index([spaId, status])
+}
+
+model CallbackTask {
+  id            String       @id @default(cuid())
+  spaId         String
+  callId        String?
+  customerId    String?
+  callerPhone   String
+  customerName  String?
+  reason        String
+  preferredTime String?
+  priority      TaskPriority @default(NORMAL)
+  status        TaskStatus   @default(OPEN)
+  assignedToId  String?
+  notes         String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  spa        Spa        @relation(fields: [spaId], references: [id], onDelete: Cascade)
+  call       Call?      @relation(fields: [callId], references: [id], onDelete: SetNull)
+  customer   Customer?  @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  assignedTo AdminUser? @relation(fields: [assignedToId], references: [id], onDelete: SetNull)
+
+  @@index([spaId, status, priority])
+}
+
+model Integration {
+  id                   String              @id @default(cuid())
+  spaId                String
+  provider             IntegrationProvider
+  status               IntegrationStatus   @default(MOCK)
+  encryptedCredentials String?
+  configJson           Json?
+  lastVerifiedAt       DateTime?
+  lastError            String?
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+
+  spa Spa @relation(fields: [spaId], references: [id], onDelete: Cascade)
+
+  @@unique([spaId, provider])
+}
+
+model Notification {
+  id             String              @id @default(cuid())
+  spaId          String
+  callId         String?
+  bookingId      String?
+  channel        NotificationChannel
+  recipient      String
+  subject        String?
+  body           String
+  status         DeliveryStatus      @default(PENDING)
+  idempotencyKey String              @unique
+  attempts       Int                 @default(0)
+  maxAttempts    Int                 @default(5)
+  nextRetryAt    DateTime?
+  sentAt         DateTime?
+  lastError      String?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  spa     Spa      @relation(fields: [spaId], references: [id], onDelete: Cascade)
+  call    Call?    @relation(fields: [callId], references: [id], onDelete: SetNull)
+  booking Booking? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+
+  @@index([spaId, status, nextRetryAt])
+}
+
+model JobQueue {
+  id             String    @id @default(cuid())
+  spaId          String
+  type           String    // "SEND_NOTIFICATION" | "SYNC_CALENDAR" | "GENERATE_SUMMARY" | "OUTBOUND_CALL"
+  payload        Json
+  status         JobStatus @default(PENDING)
+  idempotencyKey String    @unique
+  attempts       Int       @default(0)
+  maxAttempts    Int       @default(5)
+  runAt          DateTime  @default(now())
+  lockedAt       DateTime?
+  completedAt    DateTime?
+  lastError      String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  spa Spa @relation(fields: [spaId], references: [id], onDelete: Cascade)
+
+  @@index([status, runAt])
+  @@index([spaId, type, status])
+}
+
+model OutboundCampaignItem {
+  id           String          @id @default(cuid())
+  spaId        String
+  customerId   String
+  bookingId    String?
+  purpose      OutboundPurpose
+  scheduledFor DateTime
+  status       OutboundStatus  @default(PENDING_APPROVAL)
+  approvedById String?
+  callId       String?
+  notes        String?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  spa        Spa        @relation(fields: [spaId], references: [id], onDelete: Cascade)
+  customer   Customer   @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  booking    Booking?   @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  approvedBy AdminUser? @relation(fields: [approvedById], references: [id], onDelete: SetNull)
+
+  @@index([spaId, status, scheduledFor])
+}
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  spaId        String
+  actorUserId  String?
+  actorType    String   // "ADMIN" | "AI_AGENT" | "SYSTEM" | "WEBHOOK"
+  action       String
+  resourceType String
+  resourceId   String?
+  details      Json?
+  ipAddress    String?
+  createdAt    DateTime @default(now())
+
+  spa       Spa        @relation(fields: [spaId], references: [id], onDelete: Cascade)
+  actorUser AdminUser? @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([spaId, createdAt])
+  @@index([spaId, resourceType, resourceId])
+}
